@@ -28,6 +28,10 @@ button.p{background:var(--ac);color:var(--ac2);border-color:var(--ac);font-weigh
 <div id="log" class="mu">Chọn file 3MF để bắt đầu.</div>
 <p class="mu">Click lên model để chọn vùng. Shift+click: thêm vùng. Alt hoặc Ctrl+click: bỏ vùng đó khỏi vùng chọn (hoặc đổi ô Khi click).</p>
 <h2>Chọn vùng</h2>
+<label>Công cụ</label><select id="tool"><option value="click">Click chọn vùng (màu / hình dạng)</option><option value="brush">Bút vẽ chọn (kiểu Meshmixer)</option><option value="loop">Vẽ đường chia → chọn một phía</option></select>
+<div id="gb" style="display:none"><label>Cỡ bút <span><b id="v_br">3</b>%</span></label><input type="range" id="br" min="0.5" max="15" step="0.5" value="3">
+<div id="gl" style="display:none"><label><span><input type="checkbox" id="iw" checked> Gộp nét vẽ vào phía được chọn</span></label><div class="r"><button id="cw">Xóa nét vẽ</button></div></div>
+<p class="mu" id="th"></p></div>
 <label>Khi click</label><select id="op"><option value="new">Chọn mới (thay thế)</option><option value="add">Thêm vào vùng chọn</option><option value="sub">Bỏ khỏi vùng chọn</option></select>
 <label>Cách chọn (khi chọn / thêm)</label><select id="mode"><option value="shape">Theo hình dạng (dừng ở cạnh / rãnh)</option><option value="color">Theo màu</option></select>
 <label>Cách bỏ chọn (Alt+click)</label><select id="smode"><option value="shape">Theo hình dạng (chỉ vùng tại chỗ)</option><option value="color">Theo màu</option></select>
@@ -68,7 +72,7 @@ camera.up.set(0,0,1);scene.background=new THREE.Color(0x8a9099);view.appendChild
 const dl=new THREE.DirectionalLight(0xffffff,.55);dl.position.set(1,-1,2);camera.add(dl);
 const controls=new THREE.OrbitControls(camera,renderer.domElement);
 const tcn=new THREE.TransformControls(camera,renderer.domElement);tcn.setMode('translate');scene.add(tcn);tcn.addEventListener('dragging-changed',e=>controls.enabled=!e.value);
-let moving=false,pivotPart=null;
+let moving=false,pivotPart=null,msize=1;
 const pivot=new THREE.Object3D();group.add(pivot);
 function ctr(P){if(!P.ctr){const mn=[1e30,1e30,1e30],mx=[-1e30,-1e30,-1e30];for(let i=0;i<P.V.length;i+=3)for(let k=0;k<3;k++){const v=P.V[i+k];if(v<mn[k])mn[k]=v;if(v>mx[k])mx[k]=v}P.ctr=new THREE.Vector3((mn[0]+mx[0])/2,(mn[1]+mx[1])/2,(mn[2]+mx[2])/2)}return P.ctr}
 function attachTo(P){pivotPart=P;pivot.position.copy(ctr(P)).add(P.mesh.position);tcn.attach(pivot)}
@@ -194,7 +198,7 @@ function removeSmall(P){const m=P.T.length/3,id=new Int32Array(m).fill(-1),sz=[]
 
 /* ---------- display ---------- */
 function paint(P){const a=P.geo.attributes.color,A=a.array,m=P.C.length/3,s=P.sel;
- for(let t=0;t<m;t++){let r=P.C[3*t],g=P.C[3*t+1],b=P.C[3*t+2];if(s&&s[t]){r=r*.4+.06;g=g*.4+.57;b=b*.4+.33}
+ for(let t=0;t<m;t++){let r=P.C[3*t],g=P.C[3*t+1],b=P.C[3*t+2];if(s&&s[t]){r=r*.4+.06;g=g*.4+.57;b=b*.4+.33}if(P.wall&&P.wall[t]){r=1;g=.85;b=.1}
   for(let k=0;k<3;k++){A[t*9+k*3]=r;A[t*9+k*3+1]=g;A[t*9+k*3+2]=b}}a.needsUpdate=true}
 function buildGeo(P){const m=P.T.length/3,nv=P.V.length/3,V=P.V,T=P.T,N=new Float32Array(nv*3);
  for(let t=0;t<m;t++){const a=T[3*t]*3,b=T[3*t+1]*3,c=T[3*t+2]*3,ux=V[b]-V[a],uy=V[b+1]-V[a+1],uz=V[b+2]-V[a+2],vx=V[c]-V[a],vy=V[c+1]-V[a+1],vz=V[c+2]-V[a+2],nx=uy*vz-uz*vy,ny=uz*vx-ux*vz,nz=ux*vy-uy*vx;
@@ -203,7 +207,7 @@ function buildGeo(P){const m=P.T.length/3,nv=P.V.length/3,V=P.V,T=P.T,N=new Floa
  const pos=new Float32Array(m*9),nor=new Float32Array(m*9);
  for(let t=0;t<m;t++)for(let k=0;k<3;k++){const i=T[3*t+k]*3;for(let d=0;d<3;d++){pos[t*9+k*3+d]=V[i+d];nor[t*9+k*3+d]=N[i+d]}}
  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(pos,3));g.setAttribute('normal',new THREE.BufferAttribute(nor,3));g.setAttribute('color',new THREE.BufferAttribute(new Float32Array(m*9),3));
- P.geo=g;P.nrm=null;P.ctr=null;P.base=new Uint8Array(m);P.sel=null;P.seed=null;adj(P);paint(P);return g}
+ P.geo=g;P.nrm=null;P.ctr=null;P.wall=null;P.vis=null;P.pickGeo=null;P.sideSel=false;P.base=new Uint8Array(m);P.sel=null;P.seed=null;adj(P);paint(P);return g}
 function addPart(P){P.mesh=new THREE.Mesh(buildGeo(P),mat);P.mesh.userData.P=P;group.add(P.mesh);parts.push(P)}
 function refresh(P){P.mesh.geometry.dispose();P.mesh.geometry=buildGeo(P);if(P===active)setActive(P,true);renderList()}
 function setActive(P,force){if(active&&active!==P){active.sel=null;paint(active)}active=P;if(P&&(force||!P.sel)){P.sel=new Uint8Array(P.T.length/3);P.base=new Uint8Array(P.T.length/3);P.seed=null;paint(P)}if(moving&&P)attachTo(P);count();renderList()}
@@ -230,7 +234,7 @@ function floodShape(P,seed,ang,stop){geo(P);const m=P.T.length/3,out=new Uint8Ar
    if(stop==='both'||(stop==='concave'&&conc)||(stop==='sharp'&&!conc))continue}
   out[n]=1;st.push(n)}}
  return out}
-function fillSel(P,seed){const md=P.lastOp==='sub'?$('smode').value:$('mode').value;return md==='shape'?floodShape(P,seed,+$('ang').value,$('stop').value):flood(P,seed,+$('tol').value/100,!$('adj').checked)}
+function fillSel(P,seed){if(P.sideSel)return floodSide(P,seed);const md=P.lastOp==='sub'?$('smode').value:$('mode').value;return md==='shape'?floodShape(P,seed,+$('ang').value,$('stop').value):flood(P,seed,+$('tol').value/100,!$('adj').checked)}
 function refine(P){const m=P.base.length,g=+$('grow').value,sm=+$('smooth').value;let s=Uint8Array.from(P.base);
  const step=(s,mode)=>{const o=Uint8Array.from(s);for(let t=0;t<m;t++){let c=0,n=0;for(let e=0;e<3;e++){const q=P.nb[3*t+e];if(q>=0){n++;c+=s[q]}}
   if(mode>0){if(!s[t]&&c>0)o[t]=1}else if(mode<0){if(s[t]&&(c<n||n<3))o[t]=0}else{if(s[t]&&c<=1)o[t]=0;else if(!s[t]&&c>=2)o[t]=1}}return o};
@@ -246,11 +250,11 @@ cv.addEventListener('pointerup',e=>{if(!dn||Math.hypot(e.clientX-dn[0],e.clientY
  const r=cv.getBoundingClientRect();rc.setFromCamera(new THREE.Vector2((e.clientX-r.left)/r.width*2-1,-(e.clientY-r.top)/r.height*2+1),camera);
  const h=rc.intersectObjects(parts.filter(p=>p.mesh.visible).map(p=>p.mesh),false)[0];if(!h)return;
  const P=h.object.userData.P;if(P!==active)setActive(P);if(moving)return;
-  P.prev=Uint8Array.from(P.base);P.lastOp=e.shiftKey?'add':(e.altKey||e.ctrlKey||e.metaKey)?'sub':$('op').value;P.seed=h.faceIndex;doOp(P)});
+  P.prev=Uint8Array.from(P.base);P.lastOp=e.shiftKey?'add':(e.altKey||e.ctrlKey||e.metaKey)?'sub':$('op').value;P.seed=h.faceIndex;P.sideSel=false;doOp(P)});
 
 /* ---------- actions ---------- */
 function fit(V){let mn=[1e30,1e30,1e30],mx=[-1e30,-1e30,-1e30];for(let i=0;i<V.length;i+=3)for(let d=0;d<3;d++){mn[d]=Math.min(mn[d],V[i+d]);mx[d]=Math.max(mx[d],V[i+d])}
- const s=Math.max(mx[0]-mn[0],mx[1]-mn[1],mx[2]-mn[2]);group.position.set(-(mn[0]+mx[0])/2,-(mn[1]+mx[1])/2,-(mn[2]+mx[2])/2);
+ const s=Math.max(mx[0]-mn[0],mx[1]-mn[1],mx[2]-mn[2]);msize=s;group.position.set(-(mn[0]+mx[0])/2,-(mn[1]+mx[1])/2,-(mn[2]+mx[2])/2);
  camera.near=s/100;camera.far=s*100;camera.position.set(0,-s*2.2,s*.9);camera.updateProjectionMatrix();controls.target.set(0,0,0);controls.update()}
 $('file').onchange=async e=>{const f=e.target.files[0];if(!f)return;busy('Đang tải file lên...',0);await tick();
  try{const g=await load3mf(f);log('Đang xử lý mô hình (hàn đỉnh, dựng lưới)...');await tick();[...parts].forEach(removePart);const w=weld(g.V,g.T),P={name:'Mô hình',V:w.V,T:w.T,C:g.C};dedupe(P);fit(P.V);addPart(P);setActive(P);
@@ -298,4 +302,58 @@ $('exp').onclick=async()=>{busy('Đang tạo file 3MF...');await tick();
   '_rels/.rels':fflate.strToU8('<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Target="/3D/3dmodel.model" Id="rel0" Type="http://schemas.microsoft.com/3dmanufacturing/2013/01/3dmodel"/></Relationships>'),
   '3D/3dmodel.model':fflate.strToU8(model)},{level:6});
  const u=URL.createObjectURL(new Blob([z],{type:'model/3mf'})),l=document.createElement('a');l.href=u;l.download='model.3mf';document.body.appendChild(l);l.click();l.remove();setTimeout(()=>URL.revokeObjectURL(u),6e4);log('Đã xuất '+vis.length+' phần.');busy(false)};
+
+/* ---------- bút vẽ chọn / đường chia ---------- */
+/*T1*/
+function floodSide(P,seed){const m=P.T.length/3,W=P.wall,out=new Uint8Array(m);if(W&&W[seed])return out;const st=[seed];out[seed]=1;
+ while(st.length){const t=st.pop();for(let e=0;e<3;e++){const q=P.nb[3*t+e];if(q>=0&&!out[q]&&!(W&&W[q])){out[q]=1;st.push(q)}}}
+ if(W&&$('iw').checked){const s2=[];for(let t=0;t<m;t++)if(W[t])for(let e=0;e<3;e++){const q=P.nb[3*t+e];if(q>=0&&out[q]&&!W[q]){s2.push(t);break}}
+  for(const t of s2)out[t]=1;while(s2.length){const t=s2.pop();for(let e=0;e<3;e++){const q=P.nb[3*t+e];if(q>=0&&W[q]&&!out[q]){out[q]=1;s2.push(q)}}}}
+ return out}
+function stamp(P,t0,fn){geo(P);const c=P.cen,r=+$('br').value/100*msize,r2=r*r,x=c[3*t0],y=c[3*t0+1],z=c[3*t0+2],m=P.T.length/3;
+ if(!P.vis||P.vis.length!==m)P.vis=new Uint32Array(m);P.vid=(P.vid||0)+1;const id=P.vid,q=[t0],list=[t0];P.vis[t0]=id;
+ while(q.length){const t=q.pop();for(let e=0;e<3;e++){const n=P.nb[3*t+e];if(n<0||P.vis[n]===id)continue;const dx=c[3*n]-x,dy=c[3*n+1]-y,dz=c[3*n+2]-z;if(dx*dx+dy*dy+dz*dz>r2)continue;P.vis[n]=id;q.push(n);list.push(n)}}
+ for(const t of list)fn(t);paintList(P,list)}
+function paintList(P,list){const A=P.geo.attributes.color,a=A.array,s=P.sel,w=P.wall;
+ for(const t of list){let r=P.C[3*t],g=P.C[3*t+1],b=P.C[3*t+2];if(s&&s[t]){r=r*.4+.06;g=g*.4+.57;b=b*.4+.33}if(w&&w[t]){r=1;g=.85;b=.1}
+  for(let k=0;k<3;k++){a[t*9+k*3]=r;a[t*9+k*3+1]=g;a[t*9+k*3+2]=b}}A.needsUpdate=true}
+/*T2*/
+const pickMat=new THREE.MeshBasicMaterial({vertexColors:true,side:THREE.DoubleSide}),rt=new THREE.WebGLRenderTarget(2,2,{minFilter:THREE.NearestFilter,magFilter:THREE.NearestFilter});
+let pickBase=0;const pbuf=new Uint8Array(4);
+function pickGeo(P){if(P.pickGeo)return P.pickGeo;const m=P.T.length/3;if(pickBase+m>1.6e7){pickBase=0;for(const Q of parts)Q.pickGeo=null}
+ const ids=new Uint8Array(m*9);for(let t=0;t<m;t++){const id=pickBase+t+1,r=id&255,g=(id>>8)&255,b=(id>>16)&255;for(let k=0;k<3;k++){ids[t*9+k*3]=r;ids[t*9+k*3+1]=g;ids[t*9+k*3+2]=b}}
+ const g=new THREE.BufferGeometry();g.setAttribute('position',P.geo.attributes.position);g.setAttribute('color',new THREE.BufferAttribute(ids,3,true));P.pickBase=pickBase;pickBase+=m;P.pickGeo=g;return g}
+function renderPick(){const w=cv.width,h=cv.height;if(rt.width!==w||rt.height!==h)rt.setSize(w,h);
+ const sv=[];for(const P of parts)if(P.mesh.visible){sv.push([P.mesh,P.mesh.geometry,P.mesh.material]);P.mesh.geometry=pickGeo(P);P.mesh.material=pickMat}
+ const bg=scene.background,cc=renderer.getClearColor(new THREE.Color()),ca=renderer.getClearAlpha(),tv=tcn.visible;
+ scene.background=null;tcn.visible=false;renderer.setRenderTarget(rt);renderer.setClearColor(0x000000,1);renderer.clear();renderer.render(scene,camera);
+ renderer.setRenderTarget(null);renderer.setClearColor(cc,ca);scene.background=bg;tcn.visible=tv;
+ for(const[x,g,mt]of sv){x.geometry=g;x.material=mt}}
+function pickAt(cx,cy){const r=cv.getBoundingClientRect(),k=cv.width/r.width,x=Math.floor((cx-r.left)*k),y=Math.floor((r.height-(cy-r.top))*k);
+ if(x<0||y<0||x>=cv.width||y>=cv.height)return null;renderer.readRenderTargetPixels(rt,x,y,1,1,pbuf);const id=pbuf[0]|(pbuf[1]<<8)|(pbuf[2]<<16);if(!id)return null;
+ for(const P of parts)if(P.mesh.visible&&P.pickGeo&&id-1>=P.pickBase&&id-1<P.pickBase+P.T.length/3)return{P,t:id-1-P.pickBase};return null}
+function dab(s,h){const P=s.P,v=s.sub?0:1;
+ if(s.tool==='brush')stamp(P,h.t,t=>{P.base[t]=v;P.sel[t]=v});else{if(!P.wall)P.wall=new Uint8Array(P.T.length/3);stamp(P,h.t,t=>{P.wall[t]=v})}}
+let stroke=null;
+cv.addEventListener('pointerdown',e=>{if(e.button!==0||moving)return;const tool=$('tool').value;if(tool==='click')return;
+ renderPick();const h=pickAt(e.clientX,e.clientY);if(!h)return;e.stopImmediatePropagation();dn=null;controls.enabled=false;try{cv.setPointerCapture(e.pointerId)}catch(_){}
+ const P=h.P;if(P!==active)setActive(P);
+ stroke={tool,P,sub:e.altKey||e.ctrlKey||e.metaKey||$('op').value==='sub',last:[e.clientX,e.clientY],start:[e.clientX,e.clientY],drawn:false,hit:h};
+ if(tool==='brush'){stroke.drawn=true;dab(stroke,h)}},true);
+cv.addEventListener('pointermove',e=>{const s=stroke;if(!s)return;
+ if(s.tool==='loop'&&!s.drawn){if(Math.hypot(e.clientX-s.start[0],e.clientY-s.start[1])<5)return;s.drawn=true;dab(s,s.hit)}
+ renderPick();const dx=e.clientX-s.last[0],dy=e.clientY-s.last[1],n=Math.max(1,Math.ceil(Math.hypot(dx,dy)/3));
+ for(let i=1;i<=n;i++){const h=pickAt(s.last[0]+dx*i/n,s.last[1]+dy*i/n);if(h&&h.P===s.P)dab(s,h)}s.last=[e.clientX,e.clientY]});
+function endStroke(e){const s=stroke;if(!s)return;stroke=null;controls.enabled=true;const P=s.P;
+ if(s.tool==='loop'&&!s.drawn&&e.type==='pointerup'){
+  const o=floodSide(P,s.hit.t);let n=0;for(const v of o)n+=v;
+  P.prev=Uint8Array.from(P.base);P.lastOp=s.sub?'sub':$('op').value;P.seed=s.hit.t;P.sideSel=true;doOp(P);
+  log(n>.97*o.length?'Nét vẽ chưa khép kín nên model chưa bị chia làm hai (đã chọn gần hết). Hãy vẽ nối kín vòng rồi click lại.':'Đã chọn một phía: '+n.toLocaleString()+' tam giác.')}
+ else if(s.tool==='brush'){P.seed=null;count()}
+ else if(s.drawn)log('Đã vẽ nét. Click vào một phía của nét để chọn phía đó.')}
+cv.addEventListener('pointerup',endStroke);cv.addEventListener('pointercancel',endStroke);
+$('br').oninput=()=>$('v_br').textContent=$('br').value;
+$('cw').onclick=()=>{const P=active;if(!P||!P.wall)return;const l=[];for(let t=0;t<P.wall.length;t++)if(P.wall[t]){P.wall[t]=0;l.push(t)}paintList(P,l)};
+$('tool').onchange=()=>{const t=$('tool').value;$('gb').style.display=t==='click'?'none':'';$('gl').style.display=t==='loop'?'':'none';
+ $('th').textContent=t==='brush'?'Giữ chuột trái và vẽ lên model để chọn. Alt/Ctrl+vẽ để xóa vùng chọn. Muốn xoay model: kéo chuột phải hoặc kéo ở nền.':t==='loop'?'Vẽ một vòng kín (màu vàng) quanh vùng cần tách, rồi click vào một phía để chọn trọn phía đó. Alt/Ctrl+vẽ để xóa nét. Xoay model: kéo chuột phải hoặc kéo ở nền.':''};
 </script></body></html>
